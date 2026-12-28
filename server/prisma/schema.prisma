@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  admin
+}
+
+enum ActivityCategory {
+  auth
+  task
+  shop
+  house
+}
+
+enum AuthTokenType {
+  verify_email
+  reset_password
+}
+
+enum TaskPriority {
+  important
+  normal
+}
+
+enum TaskTimeframe {
+  daily
+  weekly
+}
+
+enum HouseZone {
+  exterior
+  interior
+}
+
+enum ShopCategory {
+  paint
+  tree
+  water
+  decor
+  furniture
+  lighting
+  curtain
+}
+
+model User {
+  id                 Int              @id @default(autoincrement())
+  email              String           @unique @db.VarChar(255)
+  displayName        String           @map("display_name") @db.VarChar(100)
+  passwordHash       String           @map("password_hash") @db.VarChar(255)
+  role               UserRole         @default(user)
+  emailVerifiedAt    DateTime?        @map("email_verified_at") @db.Timestamp(0)
+  totalPoints        Int              @default(0) @map("total_points")
+  coins              Int              @default(0)
+  activeHouseId      Int?             @map("active_house_id")
+  emailAlertsEnabled Boolean          @default(true) @map("email_alerts_enabled")
+  lastAlertSentDate  DateTime?        @map("last_alert_sent_date") @db.Date
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+
+  activeHouse        HouseTier?       @relation("ActiveHouse", fields: [activeHouseId], references: [id], onDelete: SetNull)
+  authTokens         AuthToken[]
+  tasks              Task[]
+  ownedHouses        UserHouse[]
+  inventory          UserInventory[]
+  placements         HousePlacement[]
+  activities         ActivityLog[]
+
+  @@map("users")
+}
+
+model AuthToken {
+  id        Int           @id @default(autoincrement())
+  userId    Int           @map("user_id")
+  type      AuthTokenType
+  tokenHash String        @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime      @map("expires_at") @db.Timestamp(0)
+  usedAt    DateTime?     @map("used_at") @db.Timestamp(0)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type], map: "idx_auth_tokens_user_type")
+  @@map("auth_tokens")
+}
+
+model Task {
+  id              Int           @id @default(autoincrement())
+  userId          Int           @map("user_id")
+  title           String        @db.VarChar(255)
+  priority        TaskPriority
+  timeframe       TaskTimeframe
+  dueDate         DateTime      @map("due_date") @db.Date
+  startTime       String?       @map("start_time") @db.VarChar(5)
+  endTime         String?       @map("end_time") @db.VarChar(5)
+  eligibleAt      DateTime      @default(now()) @map("eligible_at") @db.Timestamp(0)
+  completedAt     DateTime?     @map("completed_at") @db.Timestamp(0)
+  completedDateVn DateTime?     @map("completed_date_vn") @db.Date
+  awardedPoints   Int           @default(0) @map("awarded_points")
+  awardedCoins    Int           @default(0) @map("awarded_coins")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, completedAt, timeframe], map: "idx_tasks_user_active")
+  @@index([userId, timeframe, completedDateVn], map: "idx_tasks_cap")
+  @@index([priority, timeframe, completedAt, userId], map: "idx_tasks_cron")
+  @@map("tasks")
+}
+
+model HouseTier {
+  id             Int         @id @default(autoincrement())
+  level          Int         @unique
+  code           String      @unique @db.VarChar(50)
+  name           String      @db.VarChar(100)
+  requiredPoints Int         @map("required_points")
+  priceCoins     Int         @map("price_coins")
+  unlockedSlots  Json        @map("unlocked_slots")
+
+  activeUsers    User[]      @relation("ActiveHouse")
+  owners         UserHouse[]
+
+  @@map("house_tiers")
+}
+
+model UserHouse {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @map("user_id")
+  houseTierId Int       @map("house_tier_id")
+  purchasedAt DateTime  @default(now()) @map("purchased_at") @db.Timestamp(0)
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  houseTier   HouseTier @relation(fields: [houseTierId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, houseTierId], map: "uq_user_house")
+  @@map("user_houses")
+}
+
+model ShopItem {
+  id          Int              @id @default(autoincrement())
+  code        String           @unique @db.VarChar(50)
+  name        String           @db.VarChar(100)
+  zone        HouseZone
+  category    ShopCategory
+  priceCoins  Int              @map("price_coins")
+  isStackable Boolean          @default(false) @map("is_stackable")
+  slotType    String           @map("slot_type") @db.VarChar(50)
+  visualValue String           @map("visual_value") @db.VarChar(255)
+
+  inventories UserInventory[]
+  placements  HousePlacement[]
+
+  @@map("shop_items")
+}
+
+model UserInventory {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  itemId    Int      @map("item_id")
+  quantity  Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp(0)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      ShopItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, itemId], map: "uq_user_item")
+  @@map("user_inventory")
+}
+
+model HousePlacement {
+  id       Int       @id @default(autoincrement())
+  userId   Int       @map("user_id")
+  zone     HouseZone
+  slotKey  String    @map("slot_key") @db.VarChar(50)
+  itemId   Int       @map("item_id")
+  placedAt DateTime  @default(now()) @map("placed_at") @db.Timestamp(0)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item     ShopItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, zone, slotKey], map: "uq_user_slot")
+  @@index([userId, itemId], map: "idx_placements_user_item")
+  @@map("house_placements")
+}
+
+model ActivityLog {
+  id        Int              @id @default(autoincrement())
+  userId    Int              @map("user_id")
+  category  ActivityCategory
+  action    String           @db.VarChar(50)
+  summary   String           @db.VarChar(255)
+  metadata  Json?
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt], map: "idx_activity_created_at")
+  @@index([userId, createdAt], map: "idx_activity_user_created")
+  @@index([category, createdAt], map: "idx_activity_category_created")
+  @@map("activity_logs")
+}

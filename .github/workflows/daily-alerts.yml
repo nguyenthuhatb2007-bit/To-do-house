@@ -1,0 +1,17 @@
+name: Daily Important Task Email Alerts
+
+on:
+  schedule:
+    # 14:00 UTC == 21:00 Asia/Ho_Chi_Minh (VN has no DST)
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call internal daily alerts endpoint
+        run: |
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.BACKEND_URL }}/api/internal/cron/daily-alerts"
