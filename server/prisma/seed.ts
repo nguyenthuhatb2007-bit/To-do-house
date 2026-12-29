@@ -230,7 +230,7 @@ async function main() {
 
   // Seed default Admin account with full coins, all 3 house tiers, and all 53 shop items
   const adminEmail = (process.env.ADMIN_EMAIL || 'admin@todohouse.local').trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin123456';
+  const adminPassword = (process.env.ADMIN_PASSWORD || 'Admin123456').trim();
   const adminName = (process.env.ADMIN_NAME || 'Quản trị viên').trim();
 
   const allTiers = await prisma.houseTier.findMany({ orderBy: { level: 'asc' } });
@@ -244,6 +244,8 @@ async function main() {
     ? await prisma.user.update({
         where: { id: existingAdmin.id },
         data: {
+          displayName: adminName,
+          passwordHash,
           role: 'admin',
           coins: Math.max(existingAdmin.coins, 999999),
           totalPoints: Math.max(existingAdmin.totalPoints, 999),
